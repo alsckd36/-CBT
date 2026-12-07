@@ -10,3 +10,8 @@ button:disabled { cursor: default; opacity: .55; }
 .modal-overlay { grid-template-columns: minmax(0, 1fr); }
 .modal { width: min(640px, 100%); }
 .modal-actions { flex-wrap: wrap; }
+.quiz-status { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 12px; }
+.option.correct, .feedback-correct { background: #eaf5ec; border-color: #659774; }
+.option.incorrect, .feedback-incorrect { background: #fff2ee; border-color: #bd7766; }
+.option[aria-disabled="true"] { cursor: default; }
+.modal .quiz-key-help { color: #506957; }

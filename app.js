@@ -28,11 +28,160 @@ function other(){if(page==='exam')return `<div class="hero"><div class="hero-tex
 function bind(){document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{page=b.dataset.page;render();window.scrollTo(0,0)});document.querySelector('.brand').onclick=e=>{e.preventDefault();page='dashboard';render()};document.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>start(b.dataset.start));document.querySelector('#upload').onclick=upload;document.querySelector('#empty-upload')?.addEventListener('click',upload);document.querySelector('#notice').onclick=()=>toast('새로운 알림이 없어요. 오늘도 나만의 속도로 학습하세요.');document.querySelector('#help').onclick=()=>showModal('전공온 이용 가이드','<div class="answer-box">1. 과목별 학습 또는 CBT 모의시험에서 문제를 풀어보세요.<br>2. 제출하면 채점 결과와 해설을 확인할 수 있어요.<br>3. 틀린 문제는 오답노트에 자동으로 모여요.<br>4. 전공자료는 자료실에 등록할 수 있어요.</div><p>강의자료를 바탕으로 문제가 등록되면 CBT를 시작할 수 있습니다. 기록과 텍스트 자료는 현재 브라우저에 저장되며, 파일 원본 업로드·문제 자동 생성·계정 동기화는 지원하지 않습니다.</p>');document.querySelectorAll('[data-material]').forEach(b=>b.onclick=()=>{let m=state.materials[b.dataset.material];showModal(esc(m.name),`<p>${esc(m.subject)}</p><div class="answer-box" style="white-space:pre-wrap">${esc(m.text||'이 자료는 파일 정보만 등록되어 있습니다. 원본 내용 보기는 텍스트(.txt) 자료를 등록해 주세요.')}</div>`)});document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{state.materials.splice(Number(b.dataset.delete),1);persist();render();toast('자료가 삭제되었습니다.')})}
 function showModal(title,body){document.querySelector('#modal-root').innerHTML=`<div class="modal-overlay"><section class="modal" role="dialog" aria-modal="true" aria-label="${title}"><div class="modal-head"><h2>${title}</h2><button id="close" aria-label="닫기" style="font-size:24px">×</button></div>${body}</section></div>`;document.querySelector('#close').onclick=closeModal}function closeModal(){if(quiz&&!quiz.done){showModal('학습을 종료할까요?','<p>제출하지 않은 답안은 저장되지 않습니다.</p><div class="modal-actions"><button class="btn" id="continue">계속 풀기</button><button class="btn primary" id="quit">학습 종료</button></div>');document.querySelector('#continue').onclick=drawQuiz;document.querySelector('#quit').onclick=()=>{clearInterval(timer);quiz=null;document.querySelector('#modal-root').innerHTML=''}}else document.querySelector('#modal-root').innerHTML=''}
 function upload(){showModal('전공자료 등록',`<form id="upload-form"><p>자료를 한곳에 정리하고 학습을 준비해 보세요.</p><label>전공 과목</label><select class="field" id="subject-select">${subjectOrder.map(id=>`<option>${subjects[id].name}</option>`).join('')}<option>기타 전공</option></select><label>자료 파일 (.txt, .pdf)</label><input class="field" type="file" id="file" accept=".txt,.pdf" required><p>TXT는 내용을 저장하고, PDF는 파일 정보만 저장합니다.<br>문제 자동 생성 기능은 아직 제공되지 않습니다.</p><button class="btn primary" type="submit" style="width:100%">자료 등록하기</button></form>`);document.querySelector('#upload-form').onsubmit=async e=>{e.preventDefault();let file=document.querySelector('#file').files[0];if(!file)return;if(file.size>2*1024*1024)return toast('2MB 이하의 파일을 등록해 주세요.');let subject=document.querySelector('#subject-select').value;let text=file.name.toLowerCase().endsWith('.txt')?await file.text():'';state.materials.push({name:file.name,subject,text,date:new Date().toLocaleDateString('ko-KR')});try{persist()}catch{state.materials.pop();toast('브라우저 저장 공간이 부족합니다. 작은 자료를 선택해 주세요.');return}closeModal();page='materials';render();toast('전공자료를 등록했어요.') }}
-function start(which){const demo=which==='demo';let ids=demo?[0]:which==='wrong'?[...state.wrong]:activeQuestionIds.filter(i=>which==='all'||questions[i].s===Number(which));if(!ids.length)return toast('아직 등록된 문제가 없습니다.');quiz={ids,demo,at:0,answers:{},subject:demo?'풀이 화면 체험':which==='all'?'전체 과목 모의시험':which==='wrong'?'오답 복습':subjects[Number(which)].name,left:Math.ceil(ids.length*1.25)*60,done:false};drawQuiz();clearInterval(timer);timer=setInterval(()=>{if(!quiz||quiz.done)return;quiz.left--;const t=document.querySelector('#timer');if(t)t.textContent=formatTime(quiz.left);if(quiz.left<=0)finish()},1000)}
-function formatTime(t){return `${String(Math.floor(t/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}`}
-function drawQuiz(){const id=quiz.ids[quiz.at],q=quiz.demo?demoQuestion:questions[id];showModal(quiz.subject,`<div style="display:flex;justify-content:space-between"><span class="muted">${quiz.at+1} / ${quiz.ids.length} 문제</span><b id="timer" aria-label="남은 시간">${formatTime(quiz.left)}</b></div>${quiz.demo?'<p>화면 체험용 문항입니다. 결과는 학습 기록에 저장되지 않습니다.</p>':''}<div class="progress"><div style="width:${(quiz.at+1)/quiz.ids.length*100}%"></div></div><details class="question-map"><summary>문제 번호로 이동</summary><div class="question-numbers">${quiz.ids.map((questionId,index)=>`<button class="btn ${quiz.at===index?'primary':''}" data-jump="${index}" aria-label="${index+1}번, ${quiz.answers[questionId]===undefined?'미응답':'응답 완료'}" ${quiz.at===index?'aria-current="step"':''}>${index+1}${quiz.answers[questionId]===undefined?'':' ✓'}</button>`).join('')}</div></details><div class="question">${q.q}</div>${q.o.map((o,i)=>`<button class="option ${quiz.answers[id]===i?'selected':''}" data-answer="${i}" aria-pressed="${quiz.answers[id]===i}">${i+1}. &nbsp; ${o}</button>`).join('')}<div class="modal-actions"><button class="btn" id="prev" ${quiz.at===0?'disabled':''}>← 이전</button><span class="muted" style="align-self:center">${Object.keys(quiz.answers).length}문제 응답</span>${quiz.at<quiz.ids.length-1?'<button class="btn primary" id="next">다음 문제 →</button>':'<button class="btn primary" id="finish">답안 제출 ✓</button>'}</div>`);document.querySelectorAll('[data-jump]').forEach(button=>{
-  button.onclick=()=>{quiz.at=Number(button.dataset.jump);drawQuiz()};
-});document.querySelectorAll('[data-answer]').forEach(b=>b.onclick=()=>{quiz.answers[id]=Number(b.dataset.answer);drawQuiz()});document.querySelector('#prev').onclick=()=>{if(quiz.at>0){quiz.at--;drawQuiz()}};document.querySelector('#next')?.addEventListener('click',()=>{quiz.at++;drawQuiz()});document.querySelector('#finish')?.addEventListener('click',()=>{let missing=quiz.ids.length-Object.keys(quiz.answers).length;if(missing){showModal('미응답 문제 확인',`<p>아직 ${missing}문제에 답하지 않았어요. 제출하면 미응답 문제는 오답으로 처리됩니다.</p><div class="modal-actions"><button class="btn" id="back-quiz">계속 풀기</button><button class="btn primary" id="submit-anyway">제출하기</button></div>`);document.querySelector('#back-quiz').onclick=drawQuiz;document.querySelector('#submit-anyway').onclick=finish}else finish()})}
-function finish(){if(!quiz||quiz.done)return;clearInterval(timer);quiz.done=true;let correct=quiz.demo?Number(quiz.answers[0]===demoQuestion.a):0;if(!quiz.demo){quiz.ids.forEach(id=>{if(quiz.answers[id]===questions[id].a){correct++;state.wrong=state.wrong.filter(i=>i!==id)}else if(!state.wrong.includes(id))state.wrong.push(id)});state.history.unshift({subject:quiz.subject,count:quiz.ids.length,correct,answeredIds:Object.keys(quiz.answers).map(Number),date:new Date().toISOString()});persist();render()}showModal(quiz.demo?'체험 결과':'학습 결과',`<div class="result"><span class="pill">오늘도 한 걸음 성장했어요</span><div><strong>${Math.round(correct/quiz.ids.length*100)}</strong><span> 점</span></div><p>${quiz.ids.length}문제 중 ${correct}문제 정답 · ${quiz.demo?'체험 결과는 저장되지 않습니다.':'틀린 문제는 오답노트에 저장했어요.'}</p></div>${quiz.ids.map((id,i)=>{let q=quiz.demo?demoQuestion:questions[id];return `<div class="answer-box"><b>${quiz.answers[id]===q.a?'✓':'✕'} ${i+1}. ${q.q}</b><br>내 답: ${quiz.answers[id]===undefined?'미응답':q.o[quiz.answers[id]]}<br><b>정답: ${q.o[q.a]}</b><br>${q.e}</div>`}).join('')}<button class="btn primary" id="result-close" style="width:100%;margin-top:18px">학습 마치기</button>`);document.querySelector('#result-close').onclick=()=>{quiz=null;closeModal()}}
+function start(which) {
+  const demo = which === 'demo';
+  const ids = demo ? [0] : which === 'wrong' ? [...state.wrong] :
+    activeQuestionIds.filter(id => which === 'all' || questions[id].s === Number(which));
+  if (!ids.length) return toast('아직 등록된 문제가 없습니다.');
+  const subject = demo ? '풀이 화면 체험' : which === 'all' ? '전체 과목 모의시험' :
+    which === 'wrong' ? '오답 복습' : subjects[Number(which)].name;
+  showModal(subject, `<p>풀이 방식을 선택하세요.</p>
+    <div class="modal-actions">
+      <button class="btn" id="exam-mode">시험 모드 · 제출 후 채점</button>
+      <button class="btn primary" id="instant-mode">즉시 확인 · 선택 후 채점</button>
+    </div>`);
+  document.querySelector('#exam-mode').onclick = () => beginQuiz(false);
+  document.querySelector('#instant-mode').onclick = () => beginQuiz(true);
+
+  function beginQuiz(instant) {
+    clearInterval(timer);
+    quiz = { ids, demo, instant, at: 0, answers: {}, subject, done: false,
+      deadline: Date.now() + Math.ceil(ids.length * 1.25) * 60000 };
+    drawQuiz();
+    if (!instant) {
+      timer = setInterval(() => {
+        const seconds = remainingTime();
+        const clock = document.querySelector('#timer');
+        if (clock) clock.textContent = formatTime(seconds);
+        if (!seconds) finish();
+      }, 250);
+    }
+  }
+}
+
+function remainingTime() {
+  return Math.max(0, Math.ceil((quiz.deadline - Date.now()) / 1000));
+}
+
+function formatTime(seconds) {
+  return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+function quizQuestion(id) {
+  return quiz.demo ? demoQuestion : questions[id];
+}
+
+function drawQuiz() {
+  const id = quiz.ids[quiz.at];
+  const question = quizQuestion(id);
+  const answer = quiz.answers[id];
+  const revealed = quiz.instant && answer !== undefined;
+  const hasNext = quiz.at < quiz.ids.length - 1;
+  const status = quiz.instant ? '즉시 확인 · 시간 제한 없음' :
+    `남은 시간 <b id="timer">${formatTime(remainingTime())}</b>`;
+  const keyHelp = quiz.instant
+    ? '1–4 보기 선택 · ← → 문제 이동 · Enter 다음 문제 또는 학습 마치기'
+    : '1–4 보기 선택 · ← → 문제 이동 · Enter 다음 문제 또는 제출';
+  const feedback = revealed ? `<div class="answer-box ${answer === question.a ? 'feedback-correct' : 'feedback-incorrect'}" role="status">
+    <b>${answer === question.a ? '정답입니다' : '오답입니다'} · ${question.a + 1}번 ${esc(question.o[question.a])}</b>
+    <div>${esc(question.e)}</div></div>` : '';
+
+  showModal(quiz.subject, `<div class="quiz-status"><span>${quiz.at + 1} / ${quiz.ids.length} 문제</span><span>${status}</span></div>
+    ${quiz.demo ? '<p>화면 체험용 문항입니다. 결과는 학습 기록에 저장되지 않습니다.</p>' : ''}
+    <div class="progress"><div style="width:${(quiz.at + 1) / quiz.ids.length * 100}%"></div></div>
+    <details class="question-map"><summary>문제 번호로 이동</summary><div class="question-numbers">
+      ${quiz.ids.map((questionId, index) => `<button class="btn ${quiz.at === index ? 'primary' : ''}" data-jump="${index}"
+        aria-label="${index + 1}번, ${quiz.answers[questionId] === undefined ? '미응답' : '응답 완료'}"
+        ${quiz.at === index ? 'aria-current="step"' : ''}>${index + 1}${quiz.answers[questionId] === undefined ? '' : ' ✓'}</button>`).join('')}
+    </div></details>
+    <div class="question">${esc(question.q)}</div>
+    ${question.o.map((option, index) => {
+      const marker = revealed && index === question.a ? 'correct' :
+        revealed && index === answer ? 'incorrect' : answer === index ? 'selected' : '';
+      return `<button class="option ${marker}" data-answer="${index}" aria-pressed="${answer === index}"
+        ${revealed ? 'aria-disabled="true"' : ''}>${index + 1}. &nbsp; ${esc(option)}
+        ${marker === 'correct' ? ' <b>정답</b>' : marker === 'incorrect' ? ' <b>내 답</b>' : ''}</button>`;
+    }).join('')}
+    ${feedback}
+    <p class="quiz-key-help" id="quiz-keys">${keyHelp}</p>
+    <div class="modal-actions"><button class="btn" id="prev" ${quiz.at === 0 ? 'disabled' : ''}>← 이전</button>
+      <span class="muted" style="align-self:center">${Object.keys(quiz.answers).length}문제 응답</span>
+      ${hasNext ? '<button class="btn primary" id="next">다음 문제 →</button>' :
+        `<button class="btn primary" id="finish" ${quiz.instant && !Object.keys(quiz.answers).length ? 'disabled' : ''}>${quiz.instant ? '학습 마치기' : '답안 제출 ✓'}</button>`}
+    </div>`);
+  const dialog = document.querySelector('.modal');
+  dialog.tabIndex = -1;
+  dialog.setAttribute('aria-describedby', 'quiz-keys');
+  dialog.focus({ preventScroll: true });
+
+  dialog.querySelectorAll('[data-jump]').forEach(button => {
+    button.onclick = () => { quiz.at = Number(button.dataset.jump); drawQuiz(); };
+  });
+  dialog.querySelectorAll('[data-answer]').forEach(button => {
+    button.onclick = () => {
+      if (revealed) return;
+      quiz.answers[id] = Number(button.dataset.answer);
+      drawQuiz();
+      const target = document.querySelector(quiz.instant ? '.answer-box' : `[data-answer="${quiz.answers[id]}"]`);
+      if (quiz.instant) target.tabIndex = -1;
+      target.focus();
+    };
+  });
+  dialog.querySelector('#prev').onclick = () => { quiz.at--; drawQuiz(); };
+  dialog.querySelector('#next')?.addEventListener('click', () => { quiz.at++; drawQuiz(); });
+  dialog.querySelector('#finish')?.addEventListener('click', confirmFinish);
+  dialog.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+    const key = event.key;
+    const button = /^[1-4]$/.test(key) ? dialog.querySelector(`[data-answer="${Number(key) - 1}"]`) :
+      key === 'ArrowLeft' ? dialog.querySelector('#prev') :
+      key === 'ArrowRight' ? dialog.querySelector('#next') :
+      key === 'Enter' && !event.target.closest('button, summary') ? dialog.querySelector('#next, #finish') : null;
+    if (!button || button.disabled || button.getAttribute('aria-disabled') === 'true') return;
+    event.preventDefault();
+    if (!event.repeat) button.click();
+  });
+}
+
+function confirmFinish() {
+  const missing = quiz.ids.length - Object.keys(quiz.answers).length;
+  if (!missing) return finish();
+  showModal('미응답 문제 확인', `<p>아직 ${missing}문제에 답하지 않았어요. ${quiz.instant ? '응답한 문제만 학습 기록에 저장됩니다.' : '제출하면 미응답 문제는 오답으로 처리됩니다.'}</p>
+    <div class="modal-actions"><button class="btn" id="back-quiz">계속 풀기</button>
+    <button class="btn primary" id="submit-anyway">${quiz.instant ? '학습 마치기' : '제출하기'}</button></div>`);
+  document.querySelector('#back-quiz').onclick = drawQuiz;
+  document.querySelector('#submit-anyway').onclick = finish;
+}
+
+function finish() {
+  if (!quiz || quiz.done) return;
+  clearInterval(timer);
+  quiz.done = true;
+  const ids = quiz.instant ? quiz.ids.filter(id => quiz.answers[id] !== undefined) : quiz.ids;
+  const correct = ids.filter(id => quiz.answers[id] === quizQuestion(id).a).length;
+  if (!quiz.demo) {
+    ids.forEach(id => {
+      if (quiz.answers[id] === quizQuestion(id).a) state.wrong = state.wrong.filter(wrongId => wrongId !== id);
+      else if (!state.wrong.includes(id)) state.wrong.push(id);
+    });
+    state.history.unshift({ subject: quiz.subject, count: ids.length, correct,
+      answeredIds: Object.keys(quiz.answers).map(Number), date: new Date().toISOString() });
+    persist();
+    render();
+  }
+  showModal(quiz.demo ? '체험 결과' : '학습 결과', `<div class="result">
+    <div><strong>${Math.round(correct / ids.length * 100)}</strong><span> 점</span></div>
+    <p>${ids.length}문제 중 ${correct}문제 정답 · ${quiz.demo ? '체험 결과는 저장되지 않습니다.' : '틀린 문제는 오답노트에 저장했어요.'}</p>
+    </div>${ids.map(id => {
+      const question = quizQuestion(id);
+      const answer = quiz.answers[id];
+      return `<div class="answer-box"><b>${answer === question.a ? '✓' : '✕'} ${quiz.ids.indexOf(id) + 1}. ${esc(question.q)}</b>
+        <br>내 답: ${answer === undefined ? '미응답' : esc(question.o[answer])}
+        <br><b>정답: ${esc(question.o[question.a])}</b><br>${esc(question.e)}</div>`;
+    }).join('')}
+    <button class="btn primary" id="result-close" style="width:100%;margin-top:18px">닫기</button>`);
+  document.querySelector('#result-close').onclick = () => { quiz = null; closeModal(); };
+}
+
 function toast(message){document.querySelector('.toast')?.remove();let el=document.createElement('div');el.className='toast';el.textContent=message;document.body.append(el);setTimeout(()=>el.remove(),3500)}
 render();
