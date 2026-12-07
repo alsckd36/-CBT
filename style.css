@@ -5,3 +5,4 @@
 .question-map summary { cursor: pointer; }
 .question-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(43px, 1fr)); gap: 6px; margin-top: 10px; }
 .question-numbers .btn { padding: 7px 3px; }
+button:disabled { cursor: default; opacity: .55; }
