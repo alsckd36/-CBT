@@ -6,3 +6,7 @@
 .question-numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(43px, 1fr)); gap: 6px; margin-top: 10px; }
 .question-numbers .btn { padding: 7px 3px; }
 button:disabled { cursor: default; opacity: .55; }
+
+.modal-overlay { grid-template-columns: minmax(0, 1fr); }
+.modal { width: min(640px, 100%); }
+.modal-actions { flex-wrap: wrap; }
